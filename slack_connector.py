@@ -1742,9 +1742,10 @@ class SlackConnector(phantom.BaseConnector):
         local_data_state_dir = self.get_state_dir().rstrip("/")
         self._state["local_data_path"] = local_data_state_dir
         # Need to make sure the configured verification token is in the app state so the request_handler can use it to verify POST requests
-        if "token" not in self._state:
-            self._verification_token = config[SLACK_JSON_VERIFICATION_TOKEN]
-        elif self._state["token"] != config[SLACK_JSON_VERIFICATION_TOKEN]:
+        if (
+            "token" not in self._state
+            or self._state["token"] != config[SLACK_JSON_VERIFICATION_TOKEN]
+        ):
             self._verification_token = config[SLACK_JSON_VERIFICATION_TOKEN]
 
         try:

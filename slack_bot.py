@@ -42,7 +42,6 @@ from slack_consts import *
 from slack_consts import SLACK_DEFAULT_TIMEOUT
 from slack_security import sanitize_slack_markup
 
-
 urllib3.disable_warnings()
 
 app_dir = os.path.dirname(os.path.abspath(__file__))
