@@ -24,6 +24,7 @@ import time
 import uuid
 from contextlib import contextmanager
 from os.path import exists
+from pathlib import Path
 from urllib.parse import quote, unquote
 
 import encryption_helper
@@ -1677,9 +1678,7 @@ class SlackConnector(phantom.BaseConnector):
         except Exception:
             pass
 
-        slack_bot_filename = os.path.join(
-            os.path.dirname(os.path.realpath(__file__)), "slack_bot.py"
-        )
+        slack_bot_filename = str(Path(os.path.realpath(__file__)).parent / "slack_bot.py")
 
         # check if the socket token is valid
         headers = {"Authorization": f"Bearer {self._socket_token}"}
