@@ -74,7 +74,9 @@ def waiting(monkeypatch, tmp_path):
 
     repo = Path(__file__).resolve().parents[1]
     monkeypatch.syspath_prepend(str(repo))
-    spec = importlib.util.spec_from_file_location("slack_question_waiting_test", repo / "slack_connector.py")
+    spec = importlib.util.spec_from_file_location(
+        "slack_question_waiting_test", repo / "slack_connector.py"
+    )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
 
@@ -95,7 +97,9 @@ def waiting(monkeypatch, tmp_path):
     answer_path = tmp_path / f"{qid}.json"
     metadata_path = tmp_path / f"{qid}_question.json"
     metadata_path.write_text("{}")
-    connector._handle_ask_question = Mock(return_value=(0, {"qid": qid, "answer_path": str(answer_path)}))
+    connector._handle_ask_question = Mock(
+        return_value=(0, {"qid": qid, "answer_path": str(answer_path)})
+    )
     clock = SimpleNamespace(now=0, sleeps=[], progress=[], polls=[], reply_at=None)
     payload = {"actions": [{"value": "yes"}], "user": {"id": "U123"}}
 
@@ -103,8 +107,12 @@ def waiting(monkeypatch, tmp_path):
         clock.progress.append(clock.now)
 
     def sleep(seconds):
-        assert 0 < seconds <= 60, "A blocking sleep must not suppress progress for more than 60 seconds"
-        assert clock.now - clock.progress[-1] < 300, "The connector exceeded the IPC inactivity timeout"
+        assert 0 < seconds <= 60, (
+            "A blocking sleep must not suppress progress for more than 60 seconds"
+        )
+        assert clock.now - clock.progress[-1] < 300, (
+            "The connector exceeded the IPC inactivity timeout"
+        )
         clock.sleeps.append(seconds)
         clock.now += seconds
         if clock.reply_at is not None and clock.now >= clock.reply_at and not answer_path.exists():
@@ -144,7 +152,11 @@ def test_answer_after_six_minutes_succeeds(waiting):
     assert waiting.connector._ask_question(waiting.param) == 0
 
     assert waiting.clock.now == 360
-    assert waiting.results[0].summary == {"response_received": True, "question_id": waiting.qid, "response": "yes"}
+    assert waiting.results[0].summary == {
+        "response_received": True,
+        "question_id": waiting.qid,
+        "response": "yes",
+    }
     assert waiting.results[0].data == [waiting.payload]
     assert not waiting.answer_path.exists()
     assert not waiting.metadata_path.exists()
@@ -166,7 +178,9 @@ def test_five_hour_unanswered_question_succeeds_at_full_timeout(waiting, interva
     assert_live_until_completion(waiting)
 
 
-@pytest.mark.parametrize("timeout,interval,expected_polls", [(1, 17, [0, 17, 34, 51, 60]), (1, 900, [0, 60])])
+@pytest.mark.parametrize(
+    "timeout,interval,expected_polls", [(1, 17, [0, 17, 34, 51, 60]), (1, 900, [0, 60])]
+)
 def test_timeout_is_not_rounded_down_or_exceeded(waiting, timeout, interval, expected_polls):
     waiting.connector._timeout = timeout
     waiting.connector._interval = interval
@@ -223,7 +237,9 @@ def test_malformed_answer_is_still_an_error(waiting):
 
 
 def test_unreadable_answer_is_an_error_not_an_unanswered_timeout(waiting, monkeypatch):
-    monkeypatch.setattr(waiting.module, "open", Mock(side_effect=PermissionError("Permission denied")))
+    monkeypatch.setattr(
+        waiting.module, "open", Mock(side_effect=PermissionError("Permission denied"))
+    )
 
     assert waiting.connector._ask_question(waiting.param) == -1
 

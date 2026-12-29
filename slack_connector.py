@@ -187,7 +187,9 @@ def process_payload(payload, answer_path):
             with open(answer_path) as read_old_file:
                 old_payload = json.loads(read_old_file.read())
         except Exception as e:
-            return HttpResponse(f"Error while reading data from file: {e}", content_type="text/plain", status=400)
+            return HttpResponse(
+                f"Error while reading data from file: {e}", content_type="text/plain", status=400
+            )
         current_user_id = payload.get("user").get("id")
         if current_user_id not in old_payload.get("replies_from"):
             old_payload["payloads"].append(payload)
@@ -225,7 +227,10 @@ def _validate_answer_payload(payload, question_path, permitted_users=None):
     # Legacy interactive_message encodes the answer in `value`; modern block_actions encodes it
     # in `action_id`. Pick the field that matches the payload type.
     answer_field = "action_id" if payload.get("type") == "block_actions" else "value"
-    if any(not isinstance(action, dict) or action.get(answer_field) not in choices for action in actions):
+    if any(
+        not isinstance(action, dict) or action.get(answer_field) not in choices
+        for action in actions
+    ):
         return False, "The answer is not one of the offered choices"
 
     channel = payload.get("channel")
@@ -241,7 +246,9 @@ def _validate_answer_payload(payload, question_path, permitted_users=None):
         return False, "The response did not come from the intended Slack user"
 
     if permitted_users:
-        allowed_users = {value.strip() for value in str(permitted_users).split(",") if value.strip()}
+        allowed_users = {
+            value.strip() for value in str(permitted_users).split(",") if value.strip()
+        }
         if user_id not in allowed_users:
             return False, SLACK_ERROR_RESPONDER_NOT_PERMITTED
 
@@ -258,7 +265,9 @@ def handle_request(request, path):
         state_dir = f"{APPS_STATE_PATH}/{app_id}"
 
         if not payload:
-            return HttpResponse(SLACK_ERROR_PAYLOAD_NOT_FOUND, content_type="text/plain", status=400)
+            return HttpResponse(
+                SLACK_ERROR_PAYLOAD_NOT_FOUND, content_type="text/plain", status=400
+            )
 
         # Modern Block Kit buttons posted by ask_question_channel_with_blocks come in as
         # `block_actions` with no callback_id. The action tags its actions block at post time
@@ -267,31 +276,43 @@ def handle_request(request, path):
         if payload.get("type") == "block_actions":
             actions = payload.get("actions") or []
             if not actions or not isinstance(actions[0], dict):
-                return HttpResponse("No action in block_actions payload", content_type="text/plain", status=400)
+                return HttpResponse(
+                    "No action in block_actions payload", content_type="text/plain", status=400
+                )
             block_id = actions[0].get("block_id") or ""
             if not block_id.startswith("soar_qid:"):
                 # Not one of ours — ack with 200 so Slack doesn't surface a warning icon
                 return HttpResponse("", content_type="text/plain", status=200)
             block_id_parts = block_id.split(":")
             if len(block_id_parts) not in (3, 4):
-                return HttpResponse("Malformed soar_qid block_id", content_type="text/plain", status=400)
+                return HttpResponse(
+                    "Malformed soar_qid block_id", content_type="text/plain", status=400
+                )
             _, qid, asset_id = block_id_parts[:3]
             callback_json = {}
         else:
             callback_id = payload.get("callback_id")
             if not callback_id:
-                return HttpResponse(SLACK_ERROR_CALLBACK_ID_NOT_FOUND, content_type="text/plain", status=400)
+                return HttpResponse(
+                    SLACK_ERROR_CALLBACK_ID_NOT_FOUND, content_type="text/plain", status=400
+                )
             try:
                 callback_json = json.loads(UnicodeDammit(callback_id).unicode_markup)
             except Exception as e:
-                return HttpResponse(SLACK_ERROR_PARSE_JSON_FROM_CALLBACK_ID.format(error=e), content_type="text/plain", status=400)
+                return HttpResponse(
+                    SLACK_ERROR_PARSE_JSON_FROM_CALLBACK_ID.format(error=e),
+                    content_type="text/plain",
+                    status=400,
+                )
             asset_id = callback_json.get("asset_id")
             qid = callback_json.get("qid")
 
         try:
             int(asset_id)
         except (TypeError, ValueError):
-            return HttpResponse(SLACK_ERROR_STATE_FILE_NOT_FOUND, content_type="text/plain", status=400)
+            return HttpResponse(
+                SLACK_ERROR_STATE_FILE_NOT_FOUND, content_type="text/plain", status=400
+            )
 
         state_filename = f"{asset_id}_state.json"
         state_dir = f"{APPS_STATE_PATH}/{app_id}"
@@ -302,7 +323,11 @@ def handle_request(request, path):
                 state_file_data = state_file_obj.read()
                 state = json.loads(state_file_data)
         except Exception as e:
-            return HttpResponse(SLACK_ERROR_UNABLE_TO_READ_STATE_FILE.format(error=e), content_type="text/plain", status=400)
+            return HttpResponse(
+                SLACK_ERROR_UNABLE_TO_READ_STATE_FILE.format(error=e),
+                content_type="text/plain",
+                status=400,
+            )
 
         my_token = state.get("token")
         if my_token:
@@ -317,19 +342,27 @@ def handle_request(request, path):
             return HttpResponse(SLACK_ERROR_AUTH_FAILED, content_type="text/plain", status=400)
 
         if not qid:
-            return HttpResponse(SLACK_ERROR_ANSWER_FILE_NOT_FOUND, content_type="text/plain", status=400)
+            return HttpResponse(
+                SLACK_ERROR_ANSWER_FILE_NOT_FOUND, content_type="text/plain", status=400
+            )
 
         answer_filename = f"{qid}.json"
         answer_path = f"{state_dir}/{answer_filename}"
         if not _is_safe_path(state_dir, answer_path):
-            return HttpResponse(SLACK_ERROR_INVALID_FILE_PATH, content_type="text/plain", status=400)
+            return HttpResponse(
+                SLACK_ERROR_INVALID_FILE_PATH, content_type="text/plain", status=400
+            )
 
         question_path = f"{state_dir}/{qid}_question.json"
         if not _is_safe_path(state_dir, question_path):
-            return HttpResponse(SLACK_ERROR_INVALID_FILE_PATH, content_type="text/plain", status=400)
+            return HttpResponse(
+                SLACK_ERROR_INVALID_FILE_PATH, content_type="text/plain", status=400
+            )
 
         with _question_file_lock(state_dir, qid):
-            is_valid, validation_error = _validate_answer_payload(payload, question_path, state.get(SLACK_JSON_PERMITTED_USERS))
+            is_valid, validation_error = _validate_answer_payload(
+                payload, question_path, state.get(SLACK_JSON_PERMITTED_USERS)
+            )
             if not is_valid:
                 return HttpResponse(validation_error, content_type="text/plain", status=400)
 
@@ -339,7 +372,11 @@ def handle_request(request, path):
                 with open(answer_path, "w") as answer_file:  # nosemgrep
                     answer_file.write(json.dumps(final_payload))
             except Exception as e:
-                return HttpResponse(SLACK_ERROR_WHILE_WRITING_ANSWER_FILE.format(error=e), content_type="text/plain", status=400)
+                return HttpResponse(
+                    SLACK_ERROR_WHILE_WRITING_ANSWER_FILE.format(error=e),
+                    content_type="text/plain",
+                    status=400,
+                )
 
         if payload.get("type") == "block_actions":
             # Silent ack — the caller's buttons handle their own post-click UX via the Block Kit
@@ -350,7 +387,9 @@ def handle_request(request, path):
         return HttpResponse(f"Response: {confirmation}", content_type="text/plain", status=200)
 
     except Exception as e:
-        return HttpResponse(SLACK_ERROR_PROCESS_RESPONSE.format(error=e), content_type="text/plain", status=500)
+        return HttpResponse(
+            SLACK_ERROR_PROCESS_RESPONSE.format(error=e), content_type="text/plain", status=500
+        )
 
 
 # Define the App Class
@@ -407,7 +446,9 @@ class SlackConnector(phantom.BaseConnector):
         self._base_url = SLACK_BASE_URL
 
         self._verification_token = self._state.get("token")
-        self._interval = self._validate_integers(self, config.get("response_poll_interval", 30), SLACK_RESP_POLL_INTERVAL_KEY)
+        self._interval = self._validate_integers(
+            self, config.get("response_poll_interval", 30), SLACK_RESP_POLL_INTERVAL_KEY
+        )
         if self._interval is None:
             return self.get_status()
 
@@ -423,11 +464,19 @@ class SlackConnector(phantom.BaseConnector):
         # Storing Bot file required data in state file
         self._state["ph_base_url"] = ph_base_url
         try:
-            self._state[SLACK_JSON_PH_AUTH_TOKEN] = self.encrypt_state(self._ph_auth_token, "ph_auth") if self._ph_auth_token else None
-            self._state[SLACK_JSON_BOT_TOKEN] = self.encrypt_state(self._bot_token, "bot") if self._bot_token else None
-            self._state[SLACK_JSON_SOCKET_TOKEN] = self.encrypt_state(self._socket_token, "socket") if self._socket_token else None
+            self._state[SLACK_JSON_PH_AUTH_TOKEN] = (
+                self.encrypt_state(self._ph_auth_token, "ph_auth") if self._ph_auth_token else None
+            )
+            self._state[SLACK_JSON_BOT_TOKEN] = (
+                self.encrypt_state(self._bot_token, "bot") if self._bot_token else None
+            )
+            self._state[SLACK_JSON_SOCKET_TOKEN] = (
+                self.encrypt_state(self._socket_token, "socket") if self._socket_token else None
+            )
         except Exception as e:
-            self.debug_print(f"{SLACK_ENCRYPTION_ERROR}: {self._get_error_message_from_exception(e)}")
+            self.debug_print(
+                f"{SLACK_ENCRYPTION_ERROR}: {self._get_error_message_from_exception(e)}"
+            )
             return self.set_status(phantom.APP_ERROR, SLACK_ENCRYPTION_ERROR)
         self._state[SLACK_STATE_IS_ENCRYPTED] = True
         self._state[SLACK_JSON_PERMIT_BOT_ACT] = self._permit_act
@@ -440,9 +489,13 @@ class SlackConnector(phantom.BaseConnector):
         if self._state.get(SLACK_STATE_IS_ENCRYPTED):
             try:
                 if self._verification_token:
-                    self._verification_token = self.decrypt_state(self._verification_token, "verification")
+                    self._verification_token = self.decrypt_state(
+                        self._verification_token, "verification"
+                    )
             except Exception as e:
-                self.debug_print(f"{SLACK_DECRYPTION_ERROR}: {self._get_error_message_from_exception(e)}")
+                self.debug_print(
+                    f"{SLACK_DECRYPTION_ERROR}: {self._get_error_message_from_exception(e)}"
+                )
                 return self.set_status(phantom.APP_ERROR, SLACK_DECRYPTION_ERROR)
 
         return phantom.APP_SUCCESS
@@ -457,13 +510,19 @@ class SlackConnector(phantom.BaseConnector):
                 self._state[SLACK_JSON_BOT_TOKEN] = self.encrypt_state(self._bot_token, "bot")
 
             if self._socket_token:
-                self._state[SLACK_JSON_SOCKET_TOKEN] = self.encrypt_state(self._socket_token, "socket")
+                self._state[SLACK_JSON_SOCKET_TOKEN] = self.encrypt_state(
+                    self._socket_token, "socket"
+                )
 
             if self._ph_auth_token:
-                self._state[SLACK_JSON_PH_AUTH_TOKEN] = self.encrypt_state(self._ph_auth_token, "ph_auth")
+                self._state[SLACK_JSON_PH_AUTH_TOKEN] = self.encrypt_state(
+                    self._ph_auth_token, "ph_auth"
+                )
 
         except Exception as e:
-            self.debug_print(f"{SLACK_ENCRYPTION_ERROR}: {self._get_error_message_from_exception(e)}")
+            self.debug_print(
+                f"{SLACK_ENCRYPTION_ERROR}: {self._get_error_message_from_exception(e)}"
+            )
             return self.set_status(phantom.APP_ERROR, SLACK_ENCRYPTION_ERROR)
 
         self._state[SLACK_STATE_IS_ENCRYPTED] = True
@@ -474,7 +533,9 @@ class SlackConnector(phantom.BaseConnector):
 
     def _get_phantom_base_url_slack(self, action_result):
         base_url = self.get_phantom_base_url()
-        rest_url = SLACK_PHANTOM_SYS_INFO_URL.format(url=base_url if base_url.endswith("/") else base_url + "/")
+        rest_url = SLACK_PHANTOM_SYS_INFO_URL.format(
+            url=base_url if base_url.endswith("/") else base_url + "/"
+        )
 
         ret_val, resp_json = self._make_rest_call(action_result, rest_url, False)
 
@@ -484,7 +545,9 @@ class SlackConnector(phantom.BaseConnector):
         phantom_base_url = resp_json.get("base_url")
 
         if not phantom_base_url:
-            return RetVal(action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_BASE_URL_NOT_FOUND))
+            return RetVal(
+                action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_BASE_URL_NOT_FOUND)
+            )
 
         return RetVal(phantom.APP_SUCCESS, phantom_base_url)
 
@@ -492,7 +555,12 @@ class SlackConnector(phantom.BaseConnector):
         if response.status_code == 200:
             return RetVal(phantom.APP_SUCCESS, {})
 
-        return RetVal(action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_EMPTY_RESPONSE.format(code=response.status_code)), None)
+        return RetVal(
+            action_result.set_status(
+                phantom.APP_ERROR, SLACK_ERROR_EMPTY_RESPONSE.format(code=response.status_code)
+            ),
+            None,
+        )
 
     def _process_html_response(self, response, action_result):
         # An html response, is bound to be an error
@@ -525,13 +593,21 @@ class SlackConnector(phantom.BaseConnector):
         except Exception as e:
             return RetVal(
                 action_result.set_status(
-                    phantom.APP_ERROR, SLACK_ERROR_UNABLE_TO_PARSE_JSON_RESPONSE.format(error=self._get_error_message_from_exception(e))
+                    phantom.APP_ERROR,
+                    SLACK_ERROR_UNABLE_TO_PARSE_JSON_RESPONSE.format(
+                        error=self._get_error_message_from_exception(e)
+                    ),
                 ),
                 None,
             )
 
         if not isinstance(resp_json, dict):
-            return RetVal(action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_UNABLE_TO_DECODE_JSON_RESPONSE), None)
+            return RetVal(
+                action_result.set_status(
+                    phantom.APP_ERROR, SLACK_ERROR_UNABLE_TO_DECODE_JSON_RESPONSE
+                ),
+                None,
+            )
 
         # Slack Web API success requires both a successful HTTP status and ok=true.
         if 200 <= r.status_code < 300 and resp_json.get("ok") is True:
@@ -558,7 +634,12 @@ class SlackConnector(phantom.BaseConnector):
                 action_result.add_debug_data({"r_headers": r.headers})
             else:
                 action_result.add_debug_data({"r_text": "r is None"})
-                return RetVal(action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_NO_RESPONSE_FROM_SERVER), None)
+                return RetVal(
+                    action_result.set_status(
+                        phantom.APP_ERROR, SLACK_ERROR_NO_RESPONSE_FROM_SERVER
+                    ),
+                    None,
+                )
 
         # There are just too many differences in the response to handle all of them in the same function
         if "json" in r.headers.get("Content-Type", ""):
@@ -605,27 +686,45 @@ class SlackConnector(phantom.BaseConnector):
 
         return error_text
 
-    def _make_rest_call(self, action_result, rest_url, verify, method=requests.get, headers={}, body={}):
+    def _make_rest_call(
+        self, action_result, rest_url, verify, method=requests.get, headers={}, body={}
+    ):
         try:
             r = method(rest_url, verify=verify, headers=headers, data=json.dumps(body))
         except Exception as e:
             return RetVal(
-                action_result.set_status(phantom.APP_ERROR, f"{SLACK_ERROR_REST_CALL_FAILED}. {self._get_error_message_from_exception(e)}"),
+                action_result.set_status(
+                    phantom.APP_ERROR,
+                    f"{SLACK_ERROR_REST_CALL_FAILED}. {self._get_error_message_from_exception(e)}",
+                ),
                 None,
             )
 
         try:
             resp_json = r.json()
         except Exception:
-            return RetVal(action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_UNABLE_TO_DECODE_JSON_RESPONSE), None)
+            return RetVal(
+                action_result.set_status(
+                    phantom.APP_ERROR, SLACK_ERROR_UNABLE_TO_DECODE_JSON_RESPONSE
+                ),
+                None,
+            )
 
         if not isinstance(resp_json, dict):
-            return RetVal(action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_UNABLE_TO_DECODE_JSON_RESPONSE), None)
+            return RetVal(
+                action_result.set_status(
+                    phantom.APP_ERROR, SLACK_ERROR_UNABLE_TO_DECODE_JSON_RESPONSE
+                ),
+                None,
+            )
 
         if "failed" in resp_json:
             return RetVal(
                 action_result.set_status(
-                    phantom.APP_ERROR, "{}. Message: {}".format(SLACK_ERROR_REST_CALL_FAILED, resp_json.get("message", "NA"))
+                    phantom.APP_ERROR,
+                    "{}. Message: {}".format(
+                        SLACK_ERROR_REST_CALL_FAILED, resp_json.get("message", "NA")
+                    ),
                 ),
                 None,
             )
@@ -638,16 +737,31 @@ class SlackConnector(phantom.BaseConnector):
         if resp_json:
             details = json.dumps(resp_json).replace("{", "{{").replace("}", "}}")
 
-        return RetVal(action_result.set_status(phantom.APP_ERROR, f"Error from server: Status code: {r.status_code} Details: {details}"), None)
+        return RetVal(
+            action_result.set_status(
+                phantom.APP_ERROR,
+                f"Error from server: Status code: {r.status_code} Details: {details}",
+            ),
+            None,
+        )
 
     def _make_slack_rest_call(self, action_result, endpoint, body, headers={}, files={}):
         body.update({"token": self._bot_token})
         # send api call to slack
         try:
-            response = requests.post(f"{self._base_url}{endpoint}", data=body, headers=headers, files=files, timeout=SLACK_DEFAULT_TIMEOUT)
+            response = requests.post(
+                f"{self._base_url}{endpoint}",
+                data=body,
+                headers=headers,
+                files=files,
+                timeout=SLACK_DEFAULT_TIMEOUT,
+            )
         except Exception as e:
             return RetVal(
-                action_result.set_status(phantom.APP_ERROR, f"{SLACK_ERROR_SERVER_CONNECTION}. {self._get_error_message_from_exception(e)}"),
+                action_result.set_status(
+                    phantom.APP_ERROR,
+                    f"{SLACK_ERROR_SERVER_CONNECTION}. {self._get_error_message_from_exception(e)}",
+                ),
                 None,
             )
 
@@ -657,10 +771,15 @@ class SlackConnector(phantom.BaseConnector):
         """Upload file bytes to the Slack-provided external upload URL."""
         headers = {"Content-Type": "application/octet-stream"}
         try:
-            response = requests.post(upload_url, data=file_content, headers=headers, timeout=SLACK_DEFAULT_TIMEOUT)
+            response = requests.post(
+                upload_url, data=file_content, headers=headers, timeout=SLACK_DEFAULT_TIMEOUT
+            )
         except Exception as e:
             return RetVal(
-                action_result.set_status(phantom.APP_ERROR, f"Failed to upload file: {self._get_error_message_from_exception(e)}"),
+                action_result.set_status(
+                    phantom.APP_ERROR,
+                    f"Failed to upload file: {self._get_error_message_from_exception(e)}",
+                ),
                 None,
             )
 
@@ -668,7 +787,10 @@ class SlackConnector(phantom.BaseConnector):
             return RetVal(phantom.APP_SUCCESS, response.text)
 
         return RetVal(
-            action_result.set_status(phantom.APP_ERROR, f"File upload failed with status {response.status_code}: {response.text}"),
+            action_result.set_status(
+                phantom.APP_ERROR,
+                f"File upload failed with status {response.status_code}: {response.text}",
+            ),
             None,
         )
 
@@ -699,7 +821,9 @@ class SlackConnector(phantom.BaseConnector):
             action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_NEGATIVE_INT.format(key=key))
             return None
         if not allow_zero and parameter == 0:
-            action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_NEGATIVE_AND_ZERO_INT.format(key=key))
+            action_result.set_status(
+                phantom.APP_ERROR, SLACK_ERROR_NEGATIVE_AND_ZERO_INT.format(key=key)
+            )
             return None
 
         return parameter
@@ -715,7 +839,11 @@ class SlackConnector(phantom.BaseConnector):
 
         action_result.add_data(resp_json)
 
-        self.save_progress("Auth check to Slack passed. Configuring app for team, {}".format(resp_json.get("team", "Unknown Team")))
+        self.save_progress(
+            "Auth check to Slack passed. Configuring app for team, {}".format(
+                resp_json.get("team", "Unknown Team")
+            )
+        )
 
         bot_username = resp_json.get("user")
         bot_user_id = resp_json.get("user_id")
@@ -751,7 +879,9 @@ class SlackConnector(phantom.BaseConnector):
             params.update({"is_private": True})
 
         self.debug_print("Making rest call to create channel")
-        ret_val, resp_json = self._make_rest_call(action_result, endpoint, True, method=requests.post, headers=headers, body=params)
+        ret_val, resp_json = self._make_rest_call(
+            action_result, endpoint, True, method=requests.post, headers=headers, body=params
+        )
 
         if not ret_val:
             return ret_val
@@ -760,7 +890,9 @@ class SlackConnector(phantom.BaseConnector):
             error = resp_json.get("error", "N/A")
             error_details = resp_json.get("detail", "")
             if error_details:
-                error_message = f"{SLACK_ERROR_CREATING_CHANNEL}: {error}\r\nDetails: {error_details}"
+                error_message = (
+                    f"{SLACK_ERROR_CREATING_CHANNEL}: {error}\r\nDetails: {error_details}"
+                )
             else:
                 error_message = f"{SLACK_ERROR_CREATING_CHANNEL}: {error}"
             return action_result.set_status(phantom.APP_ERROR, error_message)
@@ -774,11 +906,15 @@ class SlackConnector(phantom.BaseConnector):
         self.save_progress(f"In action handler for: {self.get_action_identifier()}")
         action_result = self.add_action_result(phantom.ActionResult(dict(param)))
 
-        limit = self._validate_integers(action_result, param.get("limit", SLACK_DEFAULT_LIMIT), SLACK_LIMIT_KEY)
+        limit = self._validate_integers(
+            action_result, param.get("limit", SLACK_DEFAULT_LIMIT), SLACK_LIMIT_KEY
+        )
         if limit is None:
             return action_result.get_status()
 
-        ret_val, resp_json = self._paginator(action_result, SLACK_LIST_CHANNEL, "channels", limit=limit)
+        ret_val, resp_json = self._paginator(
+            action_result, SLACK_LIST_CHANNEL, "channels", limit=limit
+        )
 
         if not ret_val:
             return action_result.get_status()
@@ -824,7 +960,10 @@ class SlackConnector(phantom.BaseConnector):
                 if not key_result_value and not allow_empty:
                     return (
                         action_result.set_status(
-                            phantom.APP_ERROR, SLACK_ERROR_DATA_NOT_FOUND_IN_OUTPUT.format(key=("users" if key == "members" else key))
+                            phantom.APP_ERROR,
+                            SLACK_ERROR_DATA_NOT_FOUND_IN_OUTPUT.format(
+                                key=("users" if key == "members" else key)
+                            ),
                         ),
                         None,
                     )
@@ -846,12 +985,16 @@ class SlackConnector(phantom.BaseConnector):
                 break
 
             if not key_result_value or next_cursor in seen_cursors:
-                return action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_PAGINATION_LIMIT.format(endpoint=endpoint)), None
+                return action_result.set_status(
+                    phantom.APP_ERROR, SLACK_ERROR_PAGINATION_LIMIT.format(endpoint=endpoint)
+                ), None
 
             seen_cursors.add(next_cursor)
             body.update({"cursor": next_cursor})
         else:
-            return action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_PAGINATION_LIMIT.format(endpoint=endpoint)), None
+            return action_result.set_status(
+                phantom.APP_ERROR, SLACK_ERROR_PAGINATION_LIMIT.format(endpoint=endpoint)
+            ), None
 
         return phantom.APP_SUCCESS, results
 
@@ -887,7 +1030,9 @@ class SlackConnector(phantom.BaseConnector):
 
         seen_cursors = set()
         for _ in range(SLACK_MAX_PAGINATION_PAGES):
-            ret_val, resp_json = self._make_slack_rest_call(action_result, SLACK_LIST_CHANNEL, request_body)
+            ret_val, resp_json = self._make_slack_rest_call(
+                action_result, SLACK_LIST_CHANNEL, request_body
+            )
 
             if not ret_val:
                 return None
@@ -904,15 +1049,22 @@ class SlackConnector(phantom.BaseConnector):
                 break
 
             if next_cursor in seen_cursors:
-                action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_PAGINATION_LIMIT.format(endpoint=SLACK_LIST_CHANNEL))
+                action_result.set_status(
+                    phantom.APP_ERROR,
+                    SLACK_ERROR_PAGINATION_LIMIT.format(endpoint=SLACK_LIST_CHANNEL),
+                )
                 return None
             seen_cursors.add(next_cursor)
             request_body["cursor"] = next_cursor
         else:
-            action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_PAGINATION_LIMIT.format(endpoint=SLACK_LIST_CHANNEL))
+            action_result.set_status(
+                phantom.APP_ERROR, SLACK_ERROR_PAGINATION_LIMIT.format(endpoint=SLACK_LIST_CHANNEL)
+            )
             return None
 
-        action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_CHANNEL_NOT_FOUND.format(name=channel_name))
+        action_result.set_status(
+            phantom.APP_ERROR, SLACK_ERROR_CHANNEL_NOT_FOUND.format(name=channel_name)
+        )
         return None
 
     def _get_user_id_from_name(self, action_result, user_name):
@@ -925,7 +1077,9 @@ class SlackConnector(phantom.BaseConnector):
 
         seen_cursors = set()
         for _ in range(SLACK_MAX_PAGINATION_PAGES):
-            ret_val, resp_json = self._make_slack_rest_call(action_result, SLACK_USER_LIST, request_body)
+            ret_val, resp_json = self._make_slack_rest_call(
+                action_result, SLACK_USER_LIST, request_body
+            )
 
             if not ret_val:
                 return None
@@ -942,15 +1096,21 @@ class SlackConnector(phantom.BaseConnector):
                 break
 
             if next_cursor in seen_cursors:
-                action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_PAGINATION_LIMIT.format(endpoint=SLACK_USER_LIST))
+                action_result.set_status(
+                    phantom.APP_ERROR, SLACK_ERROR_PAGINATION_LIMIT.format(endpoint=SLACK_USER_LIST)
+                )
                 return None
             seen_cursors.add(next_cursor)
             request_body["cursor"] = next_cursor
         else:
-            action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_PAGINATION_LIMIT.format(endpoint=SLACK_USER_LIST))
+            action_result.set_status(
+                phantom.APP_ERROR, SLACK_ERROR_PAGINATION_LIMIT.format(endpoint=SLACK_USER_LIST)
+            )
             return None
 
-        action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_USER_NOT_FOUND.format(name=user_name))
+        action_result.set_status(
+            phantom.APP_ERROR, SLACK_ERROR_USER_NOT_FOUND.format(name=user_name)
+        )
         return None
 
     def _get_dm_channel_id(self, action_result, user_id):
@@ -961,7 +1121,9 @@ class SlackConnector(phantom.BaseConnector):
         request_body = {"users": user_id}
 
         self.debug_print(f"Opening DM channel with user {user_id}")
-        ret_val, resp_json = self._make_slack_rest_call(action_result, SLACK_CONVERSATIONS_OPEN, request_body)
+        ret_val, resp_json = self._make_slack_rest_call(
+            action_result, SLACK_CONVERSATIONS_OPEN, request_body
+        )
 
         if not ret_val:
             return None
@@ -980,7 +1142,9 @@ class SlackConnector(phantom.BaseConnector):
         self.save_progress(f"In action handler for: {self.get_action_identifier()}")
         action_result = self.add_action_result(phantom.ActionResult(dict(param)))
 
-        limit = self._validate_integers(action_result, param.get("limit", SLACK_DEFAULT_LIMIT), SLACK_LIMIT_KEY)
+        limit = self._validate_integers(
+            action_result, param.get("limit", SLACK_DEFAULT_LIMIT), SLACK_LIMIT_KEY
+        )
         if limit is None:
             return action_result.get_status()
 
@@ -1017,20 +1181,26 @@ class SlackConnector(phantom.BaseConnector):
             if not user_id.startswith("U") and not user_id.startswith("W"):
                 return action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_NOT_A_USER_ID)
 
-            ret_val, resp_json = self._make_slack_rest_call(action_result, SLACK_USER_INFO, {"user": user_id})
+            ret_val, resp_json = self._make_slack_rest_call(
+                action_result, SLACK_USER_INFO, {"user": user_id}
+            )
 
         elif email_address:
             bot_token = self._bot_token
 
             if not bot_token:
-                return action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_USER_TOKEN_NOT_PROVIDED)
+                return action_result.set_status(
+                    phantom.APP_ERROR, SLACK_ERROR_USER_TOKEN_NOT_PROVIDED
+                )
             endpoint = f"{SLACK_BASE_URL}{SLACK_USER_LOOKUP_BY_EMAIL}?email={quote(email_address, safe='')}"
 
             headers = {"Content-Type": "application/json", "Authorization": f"Bearer {bot_token}"}
 
             self.debug_print("Making rest call to lookup user")
 
-            ret_val, resp_json = self._make_rest_call(action_result, endpoint, True, method=requests.get, headers=headers)
+            ret_val, resp_json = self._make_rest_call(
+                action_result, endpoint, True, method=requests.get, headers=headers
+            )
 
         if not ret_val:
             message = action_result.get_message()
@@ -1045,7 +1215,9 @@ class SlackConnector(phantom.BaseConnector):
         user = resp_json.get("user")
 
         if not user:
-            return action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_DATA_NOT_FOUND_IN_OUTPUT.format(key="User"))
+            return action_result.set_status(
+                phantom.APP_ERROR, SLACK_ERROR_DATA_NOT_FOUND_IN_OUTPUT.format(key="User")
+            )
 
         name = user.get("name", "")
         user["name"] = f"@{name}"
@@ -1072,7 +1244,9 @@ class SlackConnector(phantom.BaseConnector):
 
         endpoint = f"{SLACK_BASE_URL}{SLACK_INVITE_TO_CHANNEL}"
         self.debug_print("Making rest call to invite user")
-        ret_val, resp_json = self._make_rest_call(action_result, endpoint, True, method=requests.post, headers=headers, body=params)
+        ret_val, resp_json = self._make_rest_call(
+            action_result, endpoint, True, method=requests.post, headers=headers, body=params
+        )
 
         if not ret_val:
             return ret_val
@@ -1081,7 +1255,9 @@ class SlackConnector(phantom.BaseConnector):
             error = resp_json.get("error", "N/A")
             error_details = resp_json.get("detail", "")
             if error_details:
-                error_message = f"{SLACK_ERROR_INVITING_CHANNEL}: {error}\r\nDetails: {error_details}"
+                error_message = (
+                    f"{SLACK_ERROR_INVITING_CHANNEL}: {error}\r\nDetails: {error_details}"
+                )
             else:
                 error_message = f"{SLACK_ERROR_INVITING_CHANNEL}: {error}"
             return action_result.set_status(phantom.APP_ERROR, error_message)
@@ -1103,7 +1279,10 @@ class SlackConnector(phantom.BaseConnector):
             message = param["message"]
 
             if len(message) > SLACK_MESSAGE_LIMIT:
-                return action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_MESSAGE_TOO_LONG.format(limit=SLACK_MESSAGE_LIMIT))
+                return action_result.set_status(
+                    phantom.APP_ERROR,
+                    SLACK_ERROR_MESSAGE_TOO_LONG.format(limit=SLACK_MESSAGE_LIMIT),
+                )
 
             params["text"] = message
 
@@ -1194,7 +1373,9 @@ class SlackConnector(phantom.BaseConnector):
                     conversation_ids.append(dm_channel_id)
                 else:
                     # Channel name - resolve to channel ID
-                    self.debug_print(f"Channel name '{destination}' provided, resolving to channel ID")
+                    self.debug_print(
+                        f"Channel name '{destination}' provided, resolving to channel ID"
+                    )
                     channel_id = self._get_channel_id_from_name(action_result, destination)
                     if not channel_id:
                         return action_result.get_status()
@@ -1217,20 +1398,30 @@ class SlackConnector(phantom.BaseConnector):
                 if not success or not vault_meta_info:
                     error_msg = f" Error Details: {unquote(message)}" if message else ""
                     return action_result.set_status(
-                        phantom.APP_ERROR, "{}.{}".format(SLACK_ERROR_UNABLE_TO_FETCH_FILE.format(key="info"), error_msg)
+                        phantom.APP_ERROR,
+                        "{}.{}".format(
+                            SLACK_ERROR_UNABLE_TO_FETCH_FILE.format(key="info"), error_msg
+                        ),
                     )
             except Exception as e:
                 err = self._get_error_message_from_exception(e)
-                return action_result.set_status(phantom.APP_ERROR, "{}. {}".format(SLACK_ERROR_UNABLE_TO_FETCH_FILE.format(key="info"), err))
+                return action_result.set_status(
+                    phantom.APP_ERROR,
+                    "{}. {}".format(SLACK_ERROR_UNABLE_TO_FETCH_FILE.format(key="info"), err),
+                )
 
             # phantom vault file path
             file_path = vault_meta_info[0].get("path")
             if not file_path:
-                return action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_UNABLE_TO_FETCH_FILE.format(key="path"))
+                return action_result.set_status(
+                    phantom.APP_ERROR, SLACK_ERROR_UNABLE_TO_FETCH_FILE.format(key="path")
+                )
 
             vault_file_name = vault_meta_info[0].get("name")
             if not vault_file_name:
-                return action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_UNABLE_TO_FETCH_FILE.format(key="name"))
+                return action_result.set_status(
+                    phantom.APP_ERROR, SLACK_ERROR_UNABLE_TO_FETCH_FILE.format(key="name")
+                )
 
             if not file_name:
                 file_name = vault_file_name
@@ -1239,7 +1430,9 @@ class SlackConnector(phantom.BaseConnector):
                     file_bytes = file_handle.read()
             except Exception as e:
                 err = self._get_error_message_from_exception(e)
-                return action_result.set_status(phantom.APP_ERROR, f"Unable to read vault file: {err}")
+                return action_result.set_status(
+                    phantom.APP_ERROR, f"Unable to read vault file: {err}"
+                )
             file_length = len(file_bytes)
 
         elif "content" in param:
@@ -1251,10 +1444,14 @@ class SlackConnector(phantom.BaseConnector):
             if not file_name:
                 file_name = f"{filetype} snippet"
         else:
-            return action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_FILE_OR_CONTENT_NOT_PROVIDED)
+            return action_result.set_status(
+                phantom.APP_ERROR, SLACK_ERROR_FILE_OR_CONTENT_NOT_PROVIDED
+            )
 
         if file_length is None or file_length <= 0:
-            return action_result.set_status(phantom.APP_ERROR, "File size must be greater than zero")
+            return action_result.set_status(
+                phantom.APP_ERROR, "File size must be greater than zero"
+            )
 
         # request an external upload URL
         upload_request_body = {"filename": file_name, "length": file_length}
@@ -1262,7 +1459,9 @@ class SlackConnector(phantom.BaseConnector):
             upload_request_body["snippet_type"] = filetype
 
         self.debug_print("Requesting external upload URL from Slack")
-        ret_val, upload_url_resp = self._make_slack_rest_call(action_result, SLACK_GET_UPLOAD_URL, upload_request_body)
+        ret_val, upload_url_resp = self._make_slack_rest_call(
+            action_result, SLACK_GET_UPLOAD_URL, upload_request_body
+        )
         if not ret_val:
             return action_result.get_status()
 
@@ -1270,7 +1469,10 @@ class SlackConnector(phantom.BaseConnector):
         file_id = upload_url_resp.get("file_id")
 
         if not upload_url or not file_id:
-            return action_result.set_status(phantom.APP_ERROR, "Slack response did not include upload_url or file_id required for file upload")
+            return action_result.set_status(
+                phantom.APP_ERROR,
+                "Slack response did not include upload_url or file_id required for file upload",
+            )
 
         # upload content to the presigned URL
         self.debug_print("Uploading file content to Slack-provided upload URL")
@@ -1291,7 +1493,9 @@ class SlackConnector(phantom.BaseConnector):
             complete_payload["thread_ts"] = parent_ts
 
         self.debug_print("Completing external file upload")
-        ret_val, resp_json = self._make_slack_rest_call(action_result, SLACK_COMPLETE_UPLOAD, complete_payload)
+        ret_val, resp_json = self._make_slack_rest_call(
+            action_result, SLACK_COMPLETE_UPLOAD, complete_payload
+        )
 
         if not ret_val:
             message = action_result.get_message()
@@ -1372,9 +1576,13 @@ class SlackConnector(phantom.BaseConnector):
                 if matched_pid:
                     try:
                         sh.kill(pid)  # pylint: disable=E1101
-                        return action_result.set_status(phantom.APP_SUCCESS, SLACK_SUCCESSFULLY_SLACKBOT_STOPPED)
+                        return action_result.set_status(
+                            phantom.APP_SUCCESS, SLACK_SUCCESSFULLY_SLACKBOT_STOPPED
+                        )
                     except Exception:
-                        return action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_COUDNT_STOP_SLACKBOT)
+                        return action_result.set_status(
+                            phantom.APP_ERROR, SLACK_ERROR_COUDNT_STOP_SLACKBOT
+                        )
             except Exception:
                 return action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_SLACKBOT_NOT_RUNNING)
         else:
@@ -1382,12 +1590,18 @@ class SlackConnector(phantom.BaseConnector):
                 ps_out = sh.ps("ww", "aux")  # pylint: disable=E1101  # type: ignore[attr-defined]
                 pid, _ = _find_slack_bot_process(ps_out, self.get_asset_id())
                 if not pid:
-                    return action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_SLACKBOT_NOT_RUNNING)
+                    return action_result.set_status(
+                        phantom.APP_ERROR, SLACK_ERROR_SLACKBOT_NOT_RUNNING
+                    )
                 try:
                     sh.kill(pid)  # pylint: disable=E1101
-                    return action_result.set_status(phantom.APP_SUCCESS, SLACK_SUCCESSFULLY_SLACKBOT_STOPPED)
+                    return action_result.set_status(
+                        phantom.APP_SUCCESS, SLACK_SUCCESSFULLY_SLACKBOT_STOPPED
+                    )
                 except Exception:
-                    return action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_COUDNT_STOP_SLACKBOT)
+                    return action_result.set_status(
+                        phantom.APP_ERROR, SLACK_ERROR_COUDNT_STOP_SLACKBOT
+                    )
             except Exception:
                 return action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_SLACKBOT_NOT_RUNNING)
 
@@ -1425,16 +1639,22 @@ class SlackConnector(phantom.BaseConnector):
                     self.save_progress(f"Container Count: {container_count}")
                     if container_count == 1234:
                         sh.kill(pid)
-                        self.save_progress(f"Container count set to 1234, stopping slack_bot.py at pid {pid}")
+                        self.save_progress(
+                            f"Container count set to 1234, stopping slack_bot.py at pid {pid}"
+                        )
                     elif container_count == int(pid):
                         sh.kill(pid)
                         self.save_progress("pid passed in as container count, stopping bot")
                         return action_result.set_status(phantom.APP_SUCCESS, "bot has been stopped")
                     else:
-                        self.save_progress("HINT: Set Maximum Containers to 1234 to restart slackbot, or set to PID to stop slackbot")
+                        self.save_progress(
+                            "HINT: Set Maximum Containers to 1234 to restart slackbot, or set to PID to stop slackbot"
+                        )
 
                 self.save_progress(f"Detected SlackBot running with pid {pid}")
-                return action_result.set_status(phantom.APP_SUCCESS, SLACK_SUCCESSFULLY_SLACKBOT_RUNNING)
+                return action_result.set_status(
+                    phantom.APP_SUCCESS, SLACK_SUCCESSFULLY_SLACKBOT_RUNNING
+                )
             except Exception:
                 pass
 
@@ -1445,15 +1665,21 @@ class SlackConnector(phantom.BaseConnector):
             ps_out = sh.ps("ww", "aux")  # pylint: disable=E1101  # type: ignore[attr-defined]
             old_pid, process_line = _find_slack_bot_process(ps_out, asset_id)
             if old_pid and app_version not in process_line:
-                self.save_progress(f"Found an old version of slackbot running with pid {old_pid}, going to kill it")
+                self.save_progress(
+                    f"Found an old version of slackbot running with pid {old_pid}, going to kill it"
+                )
                 sh.kill(old_pid)  # pylint: disable=E1101
             elif old_pid:
                 self._state["pid"] = int(old_pid)
-                return action_result.set_status(phantom.APP_SUCCESS, SLACK_ERROR_SLACKBOT_RUNNING_WITH_SAME_BOT_TOKEN)
+                return action_result.set_status(
+                    phantom.APP_SUCCESS, SLACK_ERROR_SLACKBOT_RUNNING_WITH_SAME_BOT_TOKEN
+                )
         except Exception:
             pass
 
-        slack_bot_filename = os.path.join(os.path.dirname(os.path.realpath(__file__)), "slack_bot.py")
+        slack_bot_filename = os.path.join(
+            os.path.dirname(os.path.realpath(__file__)), "slack_bot.py"
+        )
 
         # check if the socket token is valid
         headers = {"Authorization": f"Bearer {self._socket_token}"}
@@ -1478,7 +1704,9 @@ class SlackConnector(phantom.BaseConnector):
             py3 = os.path.join(python313_location, "bin", "python3")
 
             if not os.path.isfile(py3):
-                return action_result.set_status(phantom.APP_ERROR, f"Python executable not found at: {py3}")
+                return action_result.set_status(
+                    phantom.APP_ERROR, f"Python executable not found at: {py3}"
+                )
 
             cmd = [py3, slack_bot_filename, asset_id, app_version, app_id]
             self.save_progress(f"phenv not available, using direct Python path: {py3}")
@@ -1488,7 +1716,10 @@ class SlackConnector(phantom.BaseConnector):
             self._state["pid"] = proc.pid
             self.save_progress(f"Started SlackBot with pid: {proc.pid}")
         except Exception as e:
-            return action_result.set_status(phantom.APP_ERROR, f"Failed to start SlackBot: {self._get_error_message_from_exception(e)}")
+            return action_result.set_status(
+                phantom.APP_ERROR,
+                f"Failed to start SlackBot: {self._get_error_message_from_exception(e)}",
+            )
 
         return action_result.set_status(phantom.APP_SUCCESS, SLACK_SUCCESSFULLY_SLACKBOT_STARTED)
 
@@ -1502,7 +1733,9 @@ class SlackConnector(phantom.BaseConnector):
         except FileNotFoundError:
             pass
         except Exception as e:
-            self.debug_print(f"Unable to remove question metadata: {self._get_error_message_from_exception(e)}")
+            self.debug_print(
+                f"Unable to remove question metadata: {self._get_error_message_from_exception(e)}"
+            )
 
     def _handle_ask_question(self, action_result, param, user, expected_user=None):
         config = self.get_config()
@@ -1518,7 +1751,9 @@ class SlackConnector(phantom.BaseConnector):
             if self._verification_token:
                 self._state["token"] = self.encrypt_state(self._verification_token, "verification")
         except Exception as e:
-            self.debug_print(f"{SLACK_ENCRYPTION_ERROR}: {self._get_error_message_from_exception(e)}")
+            self.debug_print(
+                f"{SLACK_ENCRYPTION_ERROR}: {self._get_error_message_from_exception(e)}"
+            )
             return RetVal(action_result.set_status(phantom.APP_ERROR, SLACK_ENCRYPTION_ERROR))
 
         self.save_state(self._state)
@@ -1528,7 +1763,12 @@ class SlackConnector(phantom.BaseConnector):
         _save_app_state(self._state, self.get_asset_id(), self)
         question = param["question"]
         if len(question) > SLACK_MESSAGE_LIMIT:
-            return RetVal(action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_QUESTION_TOO_LONG.format(limit=SLACK_MESSAGE_LIMIT)))
+            return RetVal(
+                action_result.set_status(
+                    phantom.APP_ERROR,
+                    SLACK_ERROR_QUESTION_TOO_LONG.format(limit=SLACK_MESSAGE_LIMIT),
+                )
+            )
         qid = uuid.uuid4().hex
 
         answer_filename = f"{qid}.json"
@@ -1536,7 +1776,12 @@ class SlackConnector(phantom.BaseConnector):
 
         confirmation = param.get("confirmation", " ")
         if len(confirmation) > SLACK_CONFIRMATION_LIMIT:
-            return RetVal(action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_CONFIRMATION_TOO_LONG.format(limit=SLACK_CONFIRMATION_LIMIT)))
+            return RetVal(
+                action_result.set_status(
+                    phantom.APP_ERROR,
+                    SLACK_ERROR_CONFIRMATION_TOO_LONG.format(limit=SLACK_CONFIRMATION_LIMIT),
+                )
+            )
 
         path_json = {"qid": qid, "asset_id": str(self.get_asset_id()), "confirmation": confirmation}
 
@@ -1546,7 +1791,10 @@ class SlackConnector(phantom.BaseConnector):
             valid_length = 255 - len(json.dumps(path_json))
             return RetVal(
                 action_result.set_status(
-                    phantom.APP_ERROR, SLACK_ERROR_LENGTH_LIMIT_EXCEEDED.format(asset_length=len(self.get_asset_id()), valid_length=valid_length)
+                    phantom.APP_ERROR,
+                    SLACK_ERROR_LENGTH_LIMIT_EXCEEDED.format(
+                        asset_length=len(self.get_asset_id()), valid_length=valid_length
+                    ),
                 )
             )
 
@@ -1593,7 +1841,9 @@ class SlackConnector(phantom.BaseConnector):
 
         posted_channel = resp_json.get("channel")
         if not posted_channel:
-            return action_result.set_status(phantom.APP_ERROR, f"{SLACK_ERROR_ASKING_QUESTION}: Slack returned no channel ID"), None
+            return action_result.set_status(
+                phantom.APP_ERROR, f"{SLACK_ERROR_ASKING_QUESTION}: Slack returned no channel ID"
+            ), None
 
         question_path = f"{local_data_state_dir}/{qid}_question.json"
         if not _is_safe_path(local_data_state_dir, question_path):
@@ -1608,8 +1858,12 @@ class SlackConnector(phantom.BaseConnector):
             with open(question_path, "w") as question_file:  # nosemgrep
                 question_file.write(json.dumps(question_data))
         except Exception as e:
-            self.debug_print(f"Unable to save question metadata: {self._get_error_message_from_exception(e)}")
-            return action_result.set_status(phantom.APP_ERROR, "Unable to save question metadata"), None
+            self.debug_print(
+                f"Unable to save question metadata: {self._get_error_message_from_exception(e)}"
+            )
+            return action_result.set_status(
+                phantom.APP_ERROR, "Unable to save question metadata"
+            ), None
 
         data = {"qid": qid, "answer_path": answer_path}
         return action_result.set_status(phantom.APP_SUCCESS), data
@@ -1621,7 +1875,9 @@ class SlackConnector(phantom.BaseConnector):
         user = param["destination"]
         if user.startswith("@") or user.startswith("U"):
             # Don't want to send question to channels because then we would not know who was answering
-            return action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_UNABLE_TO_SEND_QUESTION_TO_USER)
+            return action_result.set_status(
+                phantom.APP_ERROR, SLACK_ERROR_UNABLE_TO_SEND_QUESTION_TO_USER
+            )
 
         ret_val, resp_json = self._handle_ask_question(action_result, param, user)
 
@@ -1650,7 +1906,9 @@ class SlackConnector(phantom.BaseConnector):
 
         destination = param["destination"]
         if destination.startswith("@") or destination.startswith("U"):
-            return action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_UNABLE_TO_SEND_QUESTION_TO_USER)
+            return action_result.set_status(
+                phantom.APP_ERROR, SLACK_ERROR_UNABLE_TO_SEND_QUESTION_TO_USER
+            )
 
         blocks = param.get("blocks")
         if not blocks:
@@ -1658,11 +1916,18 @@ class SlackConnector(phantom.BaseConnector):
         try:
             block_list = json.loads(blocks)
         except (ValueError, TypeError) as e:
-            return action_result.set_status(phantom.APP_ERROR, f"Invalid 'blocks' JSON: {self._get_error_message_from_exception(e)}")
+            return action_result.set_status(
+                phantom.APP_ERROR,
+                f"Invalid 'blocks' JSON: {self._get_error_message_from_exception(e)}",
+            )
         if not isinstance(block_list, list) or not block_list:
-            return action_result.set_status(phantom.APP_ERROR, "'blocks' must be a non-empty JSON array of Block Kit blocks")
+            return action_result.set_status(
+                phantom.APP_ERROR, "'blocks' must be a non-empty JSON array of Block Kit blocks"
+            )
 
-        actions_blocks = [b for b in block_list if isinstance(b, dict) and b.get("type") == "actions"]
+        actions_blocks = [
+            b for b in block_list if isinstance(b, dict) and b.get("type") == "actions"
+        ]
         choices = []
         if actions_blocks:
             for ab in actions_blocks:
@@ -1682,7 +1947,9 @@ class SlackConnector(phantom.BaseConnector):
                         )
                     choices.append(aid)
             if not choices:
-                return action_result.set_status(phantom.APP_ERROR, "No clickable elements found inside the 'actions' block(s)")
+                return action_result.set_status(
+                    phantom.APP_ERROR, "No clickable elements found inside the 'actions' block(s)"
+                )
         else:
             given_answers = [x.strip() for x in param.get("responses", "yes,no").split(",")]
             ordered = []
@@ -1710,13 +1977,17 @@ class SlackConnector(phantom.BaseConnector):
         config = self.get_config()
         local_data_state_dir = self.get_state_dir().rstrip("/")
         self._state["local_data_path"] = local_data_state_dir
-        if "token" not in self._state or self._state.get("token") != config.get(SLACK_JSON_VERIFICATION_TOKEN):
+        if "token" not in self._state or self._state.get("token") != config.get(
+            SLACK_JSON_VERIFICATION_TOKEN
+        ):
             self._verification_token = config[SLACK_JSON_VERIFICATION_TOKEN]
         try:
             if self._verification_token:
                 self._state["token"] = self.encrypt_state(self._verification_token, "verification")
         except Exception as e:
-            self.debug_print(f"{SLACK_ENCRYPTION_ERROR}: {self._get_error_message_from_exception(e)}")
+            self.debug_print(
+                f"{SLACK_ENCRYPTION_ERROR}: {self._get_error_message_from_exception(e)}"
+            )
             return action_result.set_status(phantom.APP_ERROR, SLACK_ENCRYPTION_ERROR)
         self.save_state(self._state)
         _save_app_state(self._state, self.get_asset_id(), self)
@@ -1728,7 +1999,11 @@ class SlackConnector(phantom.BaseConnector):
         for index, ab in enumerate(actions_blocks):
             ab["block_id"] = f"{block_id}:{index}" if index else block_id
 
-        fallback = param.get("question") or _derive_fallback_from_blocks(block_list) or "You have a question from Splunk SOAR"
+        fallback = (
+            param.get("question")
+            or _derive_fallback_from_blocks(block_list)
+            or "You have a question from Splunk SOAR"
+        )
         slack_params = {
             "channel": destination,
             "blocks": json.dumps(block_list),
@@ -1744,7 +2019,13 @@ class SlackConnector(phantom.BaseConnector):
             return action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_INVALID_FILE_PATH)
         replace_on_response = param.get("replace_on_response", True)
         if isinstance(replace_on_response, str):
-            replace_on_response = replace_on_response.strip().lower() not in ("false", "0", "no", "off", "")
+            replace_on_response = replace_on_response.strip().lower() not in (
+                "false",
+                "0",
+                "no",
+                "off",
+                "",
+            )
         # A channel name resolves to an ID only after Slack accepts the post.
         question_data = {
             "choices": choices,
@@ -1757,23 +2038,31 @@ class SlackConnector(phantom.BaseConnector):
                 qf.write(json.dumps(question_data))
         except Exception as e:
             self._remove_question_metadata(local_data_state_dir, qid)
-            self.debug_print(f"Unable to save question metadata: {self._get_error_message_from_exception(e)}")
+            self.debug_print(
+                f"Unable to save question metadata: {self._get_error_message_from_exception(e)}"
+            )
             return action_result.set_status(phantom.APP_ERROR, "Unable to save question metadata")
 
         self.save_progress(f"Asking question with ID: {qid}")
-        ret_val, resp_json = self._make_slack_rest_call(action_result, SLACK_SEND_MESSAGE, slack_params)
+        ret_val, resp_json = self._make_slack_rest_call(
+            action_result, SLACK_SEND_MESSAGE, slack_params
+        )
         if not ret_val:
             self._remove_question_metadata(local_data_state_dir, qid)
             message = action_result.get_message()
             return action_result.set_status(
                 phantom.APP_ERROR,
-                f"{SLACK_ERROR_ASKING_QUESTION}: {message}" if message else SLACK_ERROR_ASKING_QUESTION,
+                f"{SLACK_ERROR_ASKING_QUESTION}: {message}"
+                if message
+                else SLACK_ERROR_ASKING_QUESTION,
             )
 
         posted_channel = resp_json.get("channel")
         if not posted_channel:
             self._remove_question_metadata(local_data_state_dir, qid)
-            return action_result.set_status(phantom.APP_ERROR, f"{SLACK_ERROR_ASKING_QUESTION}: Slack returned no channel ID")
+            return action_result.set_status(
+                phantom.APP_ERROR, f"{SLACK_ERROR_ASKING_QUESTION}: Slack returned no channel ID"
+            )
 
         # Replace the file atomically so a click cannot read partially updated metadata.
         # message_ts and blocks let `expire question channel with blocks` rebuild the message without the buttons
@@ -1782,7 +2071,13 @@ class SlackConnector(phantom.BaseConnector):
         question_data["blocks"] = block_list
         updated_path = None
         try:
-            with tempfile.NamedTemporaryFile(mode="w", dir=local_data_state_dir, prefix=f"{qid}_question_", suffix=".json", delete=False) as qf:
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                dir=local_data_state_dir,
+                prefix=f"{qid}_question_",
+                suffix=".json",
+                delete=False,
+            ) as qf:
                 updated_path = qf.name
                 qf.write(json.dumps(question_data))
             os.chmod(updated_path, os.stat(question_path).st_mode & 0o777)
@@ -1793,7 +2088,9 @@ class SlackConnector(phantom.BaseConnector):
                     os.remove(updated_path)
                 except OSError:
                     pass
-            self.debug_print(f"Unable to save question metadata: {self._get_error_message_from_exception(e)}")
+            self.debug_print(
+                f"Unable to save question metadata: {self._get_error_message_from_exception(e)}"
+            )
             return action_result.set_status(phantom.APP_ERROR, "Unable to save question metadata")
 
         answer_path = f"{local_data_state_dir}/{qid}.json"
@@ -1810,7 +2107,9 @@ class SlackConnector(phantom.BaseConnector):
         user = param["destination"]
         if user.startswith("#") or user.startswith("C"):
             # Don't want to send question to channels because then we would not know who was answering
-            return action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_UNABLE_TO_SEND_QUESTION_TO_CHANNEL)
+            return action_result.set_status(
+                phantom.APP_ERROR, SLACK_ERROR_UNABLE_TO_SEND_QUESTION_TO_CHANNEL
+            )
 
         expected_user = user if user.startswith(("U", "W")) else None
         if expected_user is None and not user.startswith("D"):
@@ -1837,7 +2136,9 @@ class SlackConnector(phantom.BaseConnector):
                 if time.monotonic() >= deadline:
                     action_result.set_summary({"response_received": False, "question_id": qid})
                     self._remove_question_metadata(os.path.dirname(answer_path), qid)
-                    return action_result.set_status(phantom.APP_SUCCESS, "Question timed out with no response")
+                    return action_result.set_status(
+                        phantom.APP_SUCCESS, "Question timed out with no response"
+                    )
 
                 # Keep the configured polling cadence, but report progress during long
                 # sleeps so actiond does not terminate the connector for IPC inactivity.
@@ -1850,16 +2151,28 @@ class SlackConnector(phantom.BaseConnector):
                     time.sleep(min(SLACK_QUESTION_PROGRESS_INTERVAL, remaining))
                 continue
             except OSError as e:
-                self.debug_print(f"Unable to read question response: {self._get_error_message_from_exception(e)}")
-                return action_result.set_status(phantom.APP_ERROR, "Unable to read question response")
+                self.debug_print(
+                    f"Unable to read question response: {self._get_error_message_from_exception(e)}"
+                )
+                return action_result.set_status(
+                    phantom.APP_ERROR, "Unable to read question response"
+                )
             except Exception:
-                return action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_UNABLE_TO_PARSE_RESPONSE)
+                return action_result.set_status(
+                    phantom.APP_ERROR, SLACK_ERROR_UNABLE_TO_PARSE_RESPONSE
+                )
 
             break
 
         payload = resp_json.get("payloads")[0]
         action_result.add_data(payload)
-        action_result.set_summary({"response_received": True, "question_id": qid, "response": payload.get("actions", [{}])[0].get("value")})
+        action_result.set_summary(
+            {
+                "response_received": True,
+                "question_id": qid,
+                "response": payload.get("actions", [{}])[0].get("value"),
+            }
+        )
 
         os.remove(answer_path)
         self._remove_question_metadata(os.path.dirname(answer_path), qid)
@@ -1872,7 +2185,13 @@ class SlackConnector(phantom.BaseConnector):
         qid = param["question_id"]
         allow_missing_response = param.get("allow_missing_response", False)
         if isinstance(allow_missing_response, str):
-            allow_missing_response = allow_missing_response.strip().lower() not in ("false", "0", "no", "off", "")
+            allow_missing_response = allow_missing_response.strip().lower() not in (
+                "false",
+                "0",
+                "no",
+                "off",
+                "",
+            )
         state_dir = self.get_state_dir().rstrip("/")
         answer_path = f"{state_dir}/{qid}.json"
         self.debug_print(f"answer path : {answer_path}")
@@ -1889,11 +2208,19 @@ class SlackConnector(phantom.BaseConnector):
                 # gone (expired, timed out, or a wrong ID) no answer can arrive and a polling loop would never end
                 action_result.set_summary({"response_received": False, "question_id": qid})
                 if not self._is_question_pending(state_dir, qid):
-                    return action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_QUESTION_NOT_PENDING)
-                return action_result.set_status(phantom.APP_SUCCESS, SLACK_QUESTION_RESPONSE_PENDING)
-            return action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_QUESTION_RESPONSE_NOT_AVAILABLE)
+                    return action_result.set_status(
+                        phantom.APP_ERROR, SLACK_ERROR_QUESTION_NOT_PENDING
+                    )
+                return action_result.set_status(
+                    phantom.APP_SUCCESS, SLACK_QUESTION_RESPONSE_PENDING
+                )
+            return action_result.set_status(
+                phantom.APP_ERROR, SLACK_ERROR_QUESTION_RESPONSE_NOT_AVAILABLE
+            )
         except Exception:
-            return action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_QUESTION_RESPONSE_NOT_AVAILABLE)
+            return action_result.set_status(
+                phantom.APP_ERROR, SLACK_ERROR_QUESTION_RESPONSE_NOT_AVAILABLE
+            )
 
         try:
             resp_json = json.loads(answer_file.read())
@@ -1906,7 +2233,13 @@ class SlackConnector(phantom.BaseConnector):
         actions = payloads[0].get("actions") or [{}]
         # block_actions clicks carry the answer in action_id; legacy attachment buttons use value
         answer_field = "action_id" if payloads[0].get("type") == "block_actions" else "value"
-        action_result.set_summary({"response_received": True, "question_id": qid, "response": actions[0].get(answer_field)})
+        action_result.set_summary(
+            {
+                "response_received": True,
+                "question_id": qid,
+                "response": actions[0].get(answer_field),
+            }
+        )
         self._remove_question_metadata(state_dir.rstrip("/"), qid)
 
         return action_result.set_status(phantom.APP_SUCCESS)
@@ -1922,7 +2255,9 @@ class SlackConnector(phantom.BaseConnector):
             return False
         except Exception as e:
             # Treat unreadable metadata as pending rather than failing a poll that may still get an answer
-            self.debug_print(f"Unable to read question metadata: {self._get_error_message_from_exception(e)}")
+            self.debug_print(
+                f"Unable to read question metadata: {self._get_error_message_from_exception(e)}"
+            )
             return True
         return not question_meta.get("expired")
 
@@ -1933,7 +2268,9 @@ class SlackConnector(phantom.BaseConnector):
         locked_meta = dict(question_meta, choices=[], expired=True)
         locked_path = None
         try:
-            with tempfile.NamedTemporaryFile(mode="w", dir=state_dir, prefix=f"{qid}_question_", suffix=".json", delete=False) as qf:
+            with tempfile.NamedTemporaryFile(
+                mode="w", dir=state_dir, prefix=f"{qid}_question_", suffix=".json", delete=False
+            ) as qf:
                 locked_path = qf.name
                 qf.write(json.dumps(locked_meta))
             os.chmod(locked_path, os.stat(question_path).st_mode & 0o777)
@@ -1944,7 +2281,9 @@ class SlackConnector(phantom.BaseConnector):
                     os.remove(locked_path)
                 except OSError:
                     pass
-            self.debug_print(f"Unable to lock question metadata: {self._get_error_message_from_exception(e)}")
+            self.debug_print(
+                f"Unable to lock question metadata: {self._get_error_message_from_exception(e)}"
+            )
             return False
         return True
 
@@ -1976,12 +2315,16 @@ class SlackConnector(phantom.BaseConnector):
         except FileNotFoundError:
             pass
         except Exception as e:
-            self.debug_print(f"Unable to read question metadata: {self._get_error_message_from_exception(e)}")
+            self.debug_print(
+                f"Unable to read question metadata: {self._get_error_message_from_exception(e)}"
+            )
 
         # Questions from `ask question` / `ask question channel` use legacy attachment buttons,
         # which this action can't strip; leave their metadata alone so they stay answerable
         if question_meta and not question_meta.get("block_actions"):
-            return action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_EXPIRE_NOT_BLOCKS_QUESTION)
+            return action_result.set_status(
+                phantom.APP_ERROR, SLACK_ERROR_EXPIRE_NOT_BLOCKS_QUESTION
+            )
 
         # Require metadata for unanswered questions so a wrong QID cannot update an arbitrary
         # Slack message supplied through the destination/message_ts fallback.
@@ -2001,15 +2344,23 @@ class SlackConnector(phantom.BaseConnector):
 
         try:
             with _question_file_lock(state_dir, qid):
-                if question_meta and not self._lock_question_metadata(state_dir, qid, question_meta):
-                    return action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_EXPIRE_METADATA_LOCK)
+                if question_meta and not self._lock_question_metadata(
+                    state_dir, qid, question_meta
+                ):
+                    return action_result.set_status(
+                        phantom.APP_ERROR, SLACK_ERROR_EXPIRE_METADATA_LOCK
+                    )
 
                 if os.path.exists(answer_path):
                     self._remove_question_metadata(state_dir, qid)
                     action_result.set_summary({"expired": False, "already_answered": True})
-                    return action_result.set_status(phantom.APP_SUCCESS, SLACK_QUESTION_ALREADY_ANSWERED)
+                    return action_result.set_status(
+                        phantom.APP_SUCCESS, SLACK_QUESTION_ALREADY_ANSWERED
+                    )
         except Exception as e:
-            self.debug_print(f"Unable to acquire question lock: {self._get_error_message_from_exception(e)}")
+            self.debug_print(
+                f"Unable to acquire question lock: {self._get_error_message_from_exception(e)}"
+            )
             return action_result.set_status(phantom.APP_ERROR, SLACK_ERROR_EXPIRE_METADATA_LOCK)
 
         original_blocks = question_meta.get("blocks")
@@ -2017,26 +2368,44 @@ class SlackConnector(phantom.BaseConnector):
             # conversations.replies returns the whole thread starting at the parent when message_ts
             # is a thread reply, so look for the matching ts instead of taking the first message
             ret_val, resp_json = self._paginator(
-                action_result, SLACK_THREADS_HISTORY, "messages", body={"channel": channel, "ts": message_ts}, allow_empty=True
+                action_result,
+                SLACK_THREADS_HISTORY,
+                "messages",
+                body={"channel": channel, "ts": message_ts},
+                allow_empty=True,
             )
             if ret_val:
-                original = next((m for m in resp_json.get("messages") or [] if m.get("ts") == message_ts), None)
+                original = next(
+                    (m for m in resp_json.get("messages") or [] if m.get("ts") == message_ts), None
+                )
                 if original:
                     original_blocks = original.get("blocks")
 
         if original_blocks:
-            new_blocks = [b for b in original_blocks if isinstance(b, dict) and b.get("type") != "actions"]
-            new_blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": message}]})
+            new_blocks = [
+                b for b in original_blocks if isinstance(b, dict) and b.get("type") != "actions"
+            ]
+            new_blocks.append(
+                {"type": "context", "elements": [{"type": "mrkdwn", "text": message}]}
+            )
         else:
             new_blocks = [{"type": "section", "text": {"type": "mrkdwn", "text": message}}]
 
-        body = {"channel": channel, "ts": message_ts, "blocks": json.dumps(new_blocks), "text": message}
+        body = {
+            "channel": channel,
+            "ts": message_ts,
+            "blocks": json.dumps(new_blocks),
+            "text": message,
+        }
         ret_val, resp_json = self._make_slack_rest_call(action_result, SLACK_UPDATE_MESSAGE, body)
         if not ret_val:
             # The locked metadata stays in place so a retry still has channel, message_ts and blocks
             error_message = action_result.get_message()
             return action_result.set_status(
-                phantom.APP_ERROR, f"{SLACK_ERROR_UPDATING_MESSAGE}: {error_message}" if error_message else SLACK_ERROR_UPDATING_MESSAGE
+                phantom.APP_ERROR,
+                f"{SLACK_ERROR_UPDATING_MESSAGE}: {error_message}"
+                if error_message
+                else SLACK_ERROR_UPDATING_MESSAGE,
             )
 
         self._remove_question_metadata(state_dir, qid)
@@ -2044,10 +2413,24 @@ class SlackConnector(phantom.BaseConnector):
 
         # A click validated just before the lock can still write its answer file
         if os.path.exists(answer_path):
-            action_result.set_summary({"expired": False, "already_answered": True, "kept_original_blocks": bool(original_blocks)})
-            return action_result.set_status(phantom.APP_SUCCESS, SLACK_QUESTION_ANSWERED_DURING_EXPIRE)
+            action_result.set_summary(
+                {
+                    "expired": False,
+                    "already_answered": True,
+                    "kept_original_blocks": bool(original_blocks),
+                }
+            )
+            return action_result.set_status(
+                phantom.APP_SUCCESS, SLACK_QUESTION_ANSWERED_DURING_EXPIRE
+            )
 
-        action_result.set_summary({"expired": True, "already_answered": False, "kept_original_blocks": bool(original_blocks)})
+        action_result.set_summary(
+            {
+                "expired": True,
+                "already_answered": False,
+                "kept_original_blocks": bool(original_blocks),
+            }
+        )
         return action_result.set_status(phantom.APP_SUCCESS, SLACK_SUCCESSFULLY_EXPIRED_QUESTION)
 
     def _get_history(self, param):
@@ -2092,7 +2475,10 @@ class SlackConnector(phantom.BaseConnector):
             for timestamp in message_timestamps:
                 self.save_progress(f"Fetching message history for {timestamp}...")
                 ret_val, resp_json = self._paginator(
-                    action_result, SLACK_THREADS_HISTORY, "messages", body={"channel": channel_id, "ts": timestamp}
+                    action_result,
+                    SLACK_THREADS_HISTORY,
+                    "messages",
+                    body={"channel": channel_id, "ts": timestamp},
                 )
 
                 if not ret_val:
@@ -2112,7 +2498,10 @@ class SlackConnector(phantom.BaseConnector):
         else:
             self.save_progress(f"Fetching message history for {message_ts}...")
             ret_val, resp_json = self._paginator(
-                action_result, SLACK_THREADS_HISTORY, "messages", body={"channel": channel_id, "ts": message_ts}
+                action_result,
+                SLACK_THREADS_HISTORY,
+                "messages",
+                body={"channel": channel_id, "ts": message_ts},
             )
 
             if not ret_val or not resp_json:
@@ -2122,7 +2511,9 @@ class SlackConnector(phantom.BaseConnector):
             action_result.add_data(resp_json)
             action_result.set_summary({"num_messages": len(resp_json["messages"])})
 
-        return action_result.set_status(phantom.APP_SUCCESS, SLACK_SUCCESSFULLY_CONVERSATION_HISTORY_DATA_RETRIEVED)
+        return action_result.set_status(
+            phantom.APP_SUCCESS, SLACK_SUCCESSFULLY_CONVERSATION_HISTORY_DATA_RETRIEVED
+        )
 
     def handle_action(self, param):
         ret_val = None

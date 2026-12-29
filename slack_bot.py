@@ -32,7 +32,12 @@ from phantom.base_connector import APPS_STATE_PATH
 from slack_bolt import App as slack_app
 from slack_bolt.adapter.socket_mode import SocketModeHandler
 
-from slack_connector import _is_safe_path, _question_file_lock, _validate_answer_payload, process_payload
+from slack_connector import (
+    _is_safe_path,
+    _question_file_lock,
+    _validate_answer_payload,
+    process_payload,
+)
 from slack_consts import *
 from slack_consts import SLACK_DEFAULT_TIMEOUT
 from slack_security import sanitize_slack_markup
@@ -281,7 +286,9 @@ class SlackBot:
 
         self.playbook_parser = ArgumentParser(exit_on_error=False)
         self.playbook_parser.add_argument(
-            "--repo", dest="repo", help="Name of the repo the playbook is in (required if playbook argument is a name, and not an ID)"
+            "--repo",
+            dest="repo",
+            help="Name of the repo the playbook is in (required if playbook argument is a name, and not an ID)",
         )
         self.playbook_parser.add_argument("playbook", help="Name or ID of the playbook to run")
         self.playbook_parser.add_argument("container", help="ID of container to run playbook on")
@@ -330,7 +337,11 @@ class SlackBot:
 
         try:
             r = requests.get(
-                self.base_url + "rest/build_action", headers=self.headers, auth=self.auth, verify=self.verify, timeout=SLACK_DEFAULT_TIMEOUT
+                self.base_url + "rest/build_action",
+                headers=self.headers,
+                auth=self.auth,
+                verify=self.verify,
+                timeout=SLACK_DEFAULT_TIMEOUT,
             )
         except Exception:
             return
@@ -816,7 +827,11 @@ class SlackBot:
                 return (f"Invalid asset: {asset}", None, None)
 
             if len(asset_object.apps) > 1:
-                return (f"Invalid asset: {asset} (Temporarily), too many apps to choose from", None, None)
+                return (
+                    f"Invalid asset: {asset} (Temporarily), too many apps to choose from",
+                    None,
+                    None,
+                )
 
             found2 = False
 
@@ -889,7 +904,10 @@ class SlackBot:
 
         except Exception:
             if not args.repo:
-                return False, "repo argument is required when supplying playbook name instead of playbook ID"
+                return (
+                    False,
+                    "repo argument is required when supplying playbook name instead of playbook ID",
+                )
 
             playbook = f"{args.repo}/{args.playbook}"
 
@@ -926,7 +944,10 @@ class SlackBot:
                         timeout=SLACK_DEFAULT_TIMEOUT,
                     )
                 except Exception as e:
-                    return False, f"Could not retrieve container data. Could not connect to REST endpoint: {e}"
+                    return (
+                        False,
+                        f"Could not retrieve container data. Could not connect to REST endpoint: {e}",
+                    )
 
                 container_info = r.json()
 
@@ -981,7 +1002,9 @@ class SlackBot:
 
             num_conts = len(container_list)
 
-            message = "Found {} container{} matching specified tags:\n\n".format(num_conts, "s" if num_conts != 1 else "")
+            message = "Found {} container{} matching specified tags:\n\n".format(
+                num_conts, "s" if num_conts != 1 else ""
+            )
 
             for container in container_list:
                 try:
@@ -1049,11 +1072,16 @@ class SlackBot:
                     timeout=SLACK_DEFAULT_TIMEOUT,
                 )
             except Exception as e:
-                return False, f"Could not retrieve container data. Could not connect to REST endpoint: {e}"
+                return (
+                    False,
+                    f"Could not retrieve container data. Could not connect to REST endpoint: {e}",
+                )
 
             for container in r.json()["data"]:
                 try:
-                    msg += "ID: {}".format(container["id"]).ljust(10) + "Name: {}\n".format(container["name"])
+                    msg += "ID: {}".format(container["id"]).ljust(10) + "Name: {}\n".format(
+                        container["name"]
+                    )
                 except Exception:
                     msg += "Container info could not be parsed"
 
@@ -1095,10 +1123,14 @@ class SlackBot:
 
                     question_path = f"{state_dir}/{qid}_question.json"
                     if not _is_safe_path(state_dir, question_path):
-                        logging.error("**invalid question metadata path, dropping interaction payload")
+                        logging.error(
+                            "**invalid question metadata path, dropping interaction payload"
+                        )
                         return
 
-                    is_valid, validation_error = _validate_answer_payload(body, question_path, self.permitted_users)
+                    is_valid, validation_error = _validate_answer_payload(
+                        body, question_path, self.permitted_users
+                    )
                     if not is_valid:
                         logging.info(f"**rejected answer for qid {qid}: {validation_error}")
                         respond(f"Unable to accept response: {validation_error}")
@@ -1111,7 +1143,9 @@ class SlackBot:
                         with open(answer_path, "w") as answer_file:  # nosemgrep
                             answer_file.write(json.dumps(final_payload))
                     except Exception as e:
-                        print(f"Exception occured while writing reponse to {answer_path}. Exception: {e}")
+                        print(
+                            f"Exception occured while writing reponse to {answer_path}. Exception: {e}"
+                        )
                     respond(confirmation_message)
             except Exception as e:
                 print(f"Unknown exception occured while processing answer response. Exception: {e}")
@@ -1145,11 +1179,15 @@ class SlackBot:
                     return
                 question_path = f"{state_dir}/{qid}_question.json"
                 if not _is_safe_path(state_dir, question_path):
-                    logging.error("**invalid question metadata path, dropping block_actions payload")
+                    logging.error(
+                        "**invalid question metadata path, dropping block_actions payload"
+                    )
                     return
 
                 with _question_file_lock(state_dir, qid):
-                    is_valid, validation_error = _validate_answer_payload(body, question_path, self.permitted_users)
+                    is_valid, validation_error = _validate_answer_payload(
+                        body, question_path, self.permitted_users
+                    )
                     if not is_valid:
                         logging.info(f"**rejected block_actions for qid {qid}: {validation_error}")
                         return
@@ -1159,7 +1197,9 @@ class SlackBot:
                         with open(answer_path, "w") as answer_file:  # nosemgrep
                             answer_file.write(json.dumps(final_payload))
                     except Exception as e:
-                        logging.error(f"Exception occurred while writing response to {answer_path}. Exception: {e}")
+                        logging.error(
+                            f"Exception occurred while writing response to {answer_path}. Exception: {e}"
+                        )
                         return
 
                 # Replace the posted message in-place: keep the original non-actions blocks,
@@ -1175,16 +1215,31 @@ class SlackBot:
                     if question_meta.get("replace_on_response", True):
                         message = body.get("message") or {}
                         container = body.get("container") or {}
-                        channel_id = (body.get("channel") or {}).get("id") or container.get("channel_id")
+                        channel_id = (body.get("channel") or {}).get("id") or container.get(
+                            "channel_id"
+                        )
                         message_ts = container.get("message_ts") or message.get("ts")
                         if channel_id and message_ts:
                             original_blocks = message.get("blocks") or []
                             clicked = actions[0]
-                            clicked_text = (clicked.get("text") or {}).get("text") or clicked.get("value") or clicked.get("action_id") or ""
+                            clicked_text = (
+                                (clicked.get("text") or {}).get("text")
+                                or clicked.get("value")
+                                or clicked.get("action_id")
+                                or ""
+                            )
                             user = body.get("user") or {}
                             user_id = user.get("id")
-                            mention = f"<@{user_id}>" if user_id else (user.get("username") or user.get("name") or "unknown user")
-                            new_blocks = [b for b in original_blocks if isinstance(b, dict) and b.get("type") != "actions"]
+                            mention = (
+                                f"<@{user_id}>"
+                                if user_id
+                                else (user.get("username") or user.get("name") or "unknown user")
+                            )
+                            new_blocks = [
+                                b
+                                for b in original_blocks
+                                if isinstance(b, dict) and b.get("type") != "actions"
+                            ]
                             new_blocks.append(
                                 {
                                     "type": "context",
@@ -1203,9 +1258,13 @@ class SlackBot:
                                 text=f"Response received: {clicked_text}",
                             )
                 except Exception as e:
-                    logging.info(f"**failed to update message after block_actions click for qid {qid}: {e}")
+                    logging.info(
+                        f"**failed to update message after block_actions click for qid {qid}: {e}"
+                    )
             except Exception as e:
-                print(f"Unknown exception occured while processing block_actions response. Exception: {e}")
+                print(
+                    f"Unknown exception occured while processing block_actions response. Exception: {e}"
+                )
 
         @app.event("app_mention")
         def mention_handler(body, say):
@@ -1521,7 +1580,11 @@ def main():
         fail_local = True
 
     try:
-        resp = requests.post("https://slack.com/api/auth.test", data={"token": bot_config.BOT_TOKEN}, timeout=SLACK_DEFAULT_TIMEOUT)
+        resp = requests.post(
+            "https://slack.com/api/auth.test",
+            data={"token": bot_config.BOT_TOKEN},
+            timeout=SLACK_DEFAULT_TIMEOUT,
+        )
         resp_json = resp.json()
     except Exception:
         print("Could not connect to Slack REST endpoint for auth check")
