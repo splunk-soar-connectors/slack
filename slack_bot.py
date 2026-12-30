@@ -32,13 +32,13 @@ from phantom.base_connector import APPS_STATE_PATH
 from slack_bolt import App as slack_app
 from slack_bolt.adapter.socket_mode import SocketModeHandler
 
+import slack_consts as consts
 from slack_connector import (
     _is_safe_path,
     _question_file_lock,
     _validate_answer_payload,
     process_payload,
 )
-from slack_consts import *
 from slack_consts import SLACK_DEFAULT_TIMEOUT
 from slack_security import sanitize_slack_markup
 
@@ -177,7 +177,7 @@ def decrypt_state(asset_id, decrypt_var, token_name):
     :param decrypt_var: Variable needs to be decrypted
     :return: decrypted variable
     """
-    print(SLACK_DECRYPT_TOKEN.format(token_name))  # nosemgrep
+    print(consts.SLACK_DECRYPT_TOKEN.format(token_name))  # nosemgrep
     return encryption_helper.decrypt(decrypt_var, asset_id)
 
 
@@ -1377,7 +1377,7 @@ class SlackBot:
             return
 
         if not self._check_command_authorization(cmd_type):
-            msg = SLACK_ERROR_COMMAND_NOT_PERMITTED
+            msg = consts.SLACK_ERROR_COMMAND_NOT_PERMITTED
             self._post_message(msg, channel)
             return
 
@@ -1441,14 +1441,14 @@ def main():
         state_local = _load_app_state(asset_id_arg)
         bot_id_local = state_local.get("bot_id")
         ph_base_url_local = state_local.get("ph_base_url")
-        bot_token_enc = state_local.get(SLACK_JSON_BOT_TOKEN)
-        socket_token_enc = state_local.get(SLACK_JSON_SOCKET_TOKEN)
-        ph_auth_token_enc = state_local.get(SLACK_JSON_PH_AUTH_TOKEN)
-        permit_act_local = state_local.get(SLACK_JSON_PERMIT_BOT_ACT)
-        permit_playbook_local = state_local.get(SLACK_JSON_PERMIT_BOT_PLAYBOOK)
-        permit_container_local = state_local.get(SLACK_JSON_PERMIT_BOT_CONTAINER)
-        permit_list_local = state_local.get(SLACK_JSON_PERMIT_BOT_LIST)
-        permitted_users_local = state_local.get(SLACK_JSON_PERMITTED_USERS)
+        bot_token_enc = state_local.get(consts.SLACK_JSON_BOT_TOKEN)
+        socket_token_enc = state_local.get(consts.SLACK_JSON_SOCKET_TOKEN)
+        ph_auth_token_enc = state_local.get(consts.SLACK_JSON_PH_AUTH_TOKEN)
+        permit_act_local = state_local.get(consts.SLACK_JSON_PERMIT_BOT_ACT)
+        permit_playbook_local = state_local.get(consts.SLACK_JSON_PERMIT_BOT_PLAYBOOK)
+        permit_container_local = state_local.get(consts.SLACK_JSON_PERMIT_BOT_CONTAINER)
+        permit_list_local = state_local.get(consts.SLACK_JSON_PERMIT_BOT_LIST)
+        permitted_users_local = state_local.get(consts.SLACK_JSON_PERMITTED_USERS)
 
         try:
             if bot_token_enc:
@@ -1456,7 +1456,7 @@ def main():
             else:
                 bot_token_dec = None
         except Exception:
-            print(SLACK_DECRYPTION_ERROR)
+            print(consts.SLACK_DECRYPTION_ERROR)
             return 1
 
         try:
@@ -1465,7 +1465,7 @@ def main():
             else:
                 socket_token_dec = None
         except Exception:
-            print(SLACK_DECRYPTION_ERROR)
+            print(consts.SLACK_DECRYPTION_ERROR)
             return 1
 
         try:
@@ -1474,7 +1474,7 @@ def main():
             else:
                 ph_auth_token_dec = None
         except Exception:
-            print(SLACK_DECRYPTION_ERROR)
+            print(consts.SLACK_DECRYPTION_ERROR)
             return 1
 
         sb = SlackBot(
