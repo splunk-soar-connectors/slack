@@ -4,7 +4,7 @@ Publisher: Splunk <br>
 Connector Version: 3.0.0 <br>
 Product Vendor: Slack Technologies <br>
 Product Name: Slack <br>
-Minimum Product Version: 6.3.0
+Minimum Product Version: 7.0.0
 
 Integrate with Slack to post messages and attachments to channels
 
