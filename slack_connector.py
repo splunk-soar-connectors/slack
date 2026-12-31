@@ -1037,10 +1037,7 @@ class SlackConnector(phantom.BaseConnector):
 
         # Channel IDs: C (public), G (private/group), D (direct message)
         # User IDs: U, W
-        if first_char in {"C", "G", "D", "U", "W"}:
-            return True
-
-        return False
+        return first_char in {"C", "G", "D", "U", "W"}
 
     def _get_channel_id_from_name(self, action_result, channel_name):
         """Resolve a Slack channel name to its ID using the conversations.list API."""
