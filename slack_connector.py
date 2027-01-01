@@ -1,4 +1,4 @@
-# File: slack_connector.py
+# This source file is slack_connector.py.
 #
 # Copyright (c) 2016-2026 Splunk Inc.
 #
@@ -2637,9 +2637,6 @@ class SlackConnector(phantom.BaseConnector):
 
 
 if __name__ == "__main__":
-    # import pudb
-    # pudb.set_trace()
-
     if len(sys.argv) < 2:
         print("No test json specified as input")
         sys.exit(0)

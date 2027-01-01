@@ -1,4 +1,4 @@
-# File: slack_bot.py
+# This source file is slack_bot.py.
 #
 # Copyright (c) 2016-2026 Splunk Inc.
 #
@@ -1274,7 +1274,6 @@ class SlackBot:
             """
             logging.info("**app_mention handler hit")
             if body:
-                # logging.debug('**body from app mention: {}'.format(body))
                 user = body.get("event", {}).get("user")
                 logging.info(f"**user that spawned bot command is {user}")
                 if not self._check_user_authorization(user):
