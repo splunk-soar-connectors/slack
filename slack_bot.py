@@ -699,7 +699,7 @@ class SlackBot:
     def _parse_action(self, command):
         try:
             parsed_args = self.action_parser.parse_args(command)
-        except:  # passing type as Exception weren't able to to catch SystemError exception. Even with multiple exceptions it didn't work
+        except BaseException:  # passing type as Exception weren't able to to catch SystemError exception. Even with multiple exceptions it didn't work
             return False, SLACK_ACTION_HELP_MESSAGE
 
         self._generate_dicts()
@@ -890,7 +890,7 @@ class SlackBot:
         try:
             args = self.playbook_parser.parse_args(command)
 
-        except:
+        except BaseException:
             return False, SLACK_PLAYBOOK_HELP_MESSAGE
 
         request_body = {}
@@ -918,7 +918,7 @@ class SlackBot:
         try:
             parsed_args = self.container_parser.parse_args(command)
 
-        except:
+        except BaseException:
             return False, SLACK_CONTAINER_HELP_MESSAGE
 
         container = parsed_args.container
@@ -1044,7 +1044,7 @@ class SlackBot:
     def _parse_list(self, command):
         try:
             parsed_args = self.list_parser.parse_args(command)
-        except:
+        except BaseException:
             return False, SLACK_LIST_HELP_MESSAGE
 
         self._generate_dicts()
